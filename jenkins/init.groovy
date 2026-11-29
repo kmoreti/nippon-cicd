@@ -131,7 +131,7 @@ try {
         try {
             if (jenkins.getItem(name) == null) {
                 log.info("creating pipeline job ${name} from ${cfg}")
-                jenkins.createProjectFromXML(name, cfg.text)
+                jenkins.createProjectFromXML(name, new java.io.ByteArrayInputStream(cfg.text.getBytes('UTF-8')))
                 log.info("job ${name} created")
             } else {
                 // Job is already loaded from jenkins_home; a non-destructive
