@@ -14,7 +14,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Install official Apache Maven distribution.
-RUN curl -fsSL \
+RUN mkdir -p /usr/local/lib/docker/cli-plugins \
+    && curl -fsSL \
       "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
       -o /tmp/maven.tar.gz \
     && mkdir -p /opt/maven \
@@ -26,7 +27,8 @@ RUN curl -fsSL \
 # The Debian docker-cli package has no buildx, but the service Dockerfiles use
 # BuildKit-only syntax (--mount=type=cache). Install the buildx CLI plugin so
 # `docker build` uses BuildKit.
-RUN curl -fsSL \
+RUN mkdir -p /usr/local/lib/docker/cli-plugins \
+    && curl -fsSL \
       "https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-amd64" \
       -o /usr/local/lib/docker/cli-plugins/docker-buildx \
     && chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx \
