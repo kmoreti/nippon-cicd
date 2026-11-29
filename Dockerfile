@@ -23,6 +23,15 @@ RUN curl -fsSL \
     && rm /tmp/maven.tar.gz \
     && chmod +x /opt/maven/bin/mvn
 
+# The Debian docker-cli package has no buildx, but the service Dockerfiles use
+# BuildKit-only syntax (--mount=type=cache). Install the buildx CLI plugin so
+# `docker build` uses BuildKit.
+RUN curl -fsSL \
+      "https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-amd64" \
+      -o /usr/local/lib/docker/cli-plugins/docker-buildx \
+    && chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx \
+    && docker buildx version
+
 # Install Eclipse Temurin JDK 27
 RUN mkdir -p /opt/jdk27 \
     && curl -fL \
