@@ -47,7 +47,13 @@ services:
       SONAR_HOST: http://sonarqube:9000
       SONAR_TOKEN: ${SONAR_TOKEN:-}
       K3S_NODE: ${K3S_NODE:-kmoreti@192.168.68.129}
-      K3S_SSH_KEY: /home/jenkins/.ssh/id_ed25519   # working key to the k3s node
+      # The pipelines deploy over SSH to the k3s node. Host bind mounts of ssh
+      # paths do not materialise on Docker Desktop/WSL (they land as empty
+      # directories), so init.groovy writes the working key into the
+      # jenkins_home volume at this neutral path from NIPPON_DEPLOY_KEY_B64.
+      K3S_SSH_KEY: /var/jenkins_home/k3s_deploy_key
+      K3S_SSH_KEY_NIPPON: /var/jenkins_home/k3s_deploy_key
+      NIPPON_DEPLOY_KEY_B64: ${NIPPON_DEPLOY_KEY_B64:-}
       KUBECTL_CONFIG: /home/jenkins/.kube/config
       # Build toolchain (NIPPON needs JDK 27 + Maven 3.9; the host has both)
       NIPPON_JAVA_HOME: /opt/jdk27
@@ -62,9 +68,11 @@ services:
       TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
     volumes:
       - jenkins_home:/var/jenkins_home
-      # Bootstrap on first boot (the ref dir is copied into jenkins_home once)
+      # Bootstrap on first boot (the ref dir is copied into jenkins_home once).
+      # init.groovy loops over EVERY job config under /opt/nippon/jobs, so mount
+      # the whole jobs tree (nippon-cicd + nippon-postgres-deploy + future jobs).
       - ./jenkins/init.groovy:/usr/share/jenkins/ref/init.groovy.d/init.groovy:ro
-      - ./jenkins/jobs/nippon-cicd/config.xml:/opt/nippon/jobs/nippon-cicd/config.xml:ro
+      - ./jenkins/jobs:/opt/nippon/jobs:ro
       # Host Docker daemon so the pipeline can `docker build`/`docker push`
       - /var/run/docker.sock:/var/run/docker.sock
       # Host Docker CLI (the jenkins image has no docker binary; mount the host's)
@@ -74,6 +82,9 @@ services:
       - ./jenkins/kubeconfig:/home/jenkins/.kube/config:ro
       # Deploy SSH key that actually authenticates to the k3s node
       - ${HOME:-/home/kmoreti}/.ssh/id_ed25519:/home/jenkins/.ssh/id_ed25519:ro
+      # The NIPON key (the one the node's authorized_keys trusts) for the
+      # postgres deploy job's deploy stage
+      - ${HOME:-/home/kmoreti}/.ssh/id_ed25519_nipon:/home/jenkins/.ssh/id_ed25519_nipon:ro
       - ./jenkins/id_rsa:/home/jenkins/.ssh/id_rsa:ro
       - ./jenkins/id_rsa.pub:/home/jenkins/.ssh/id_rsa.pub:ro
     networks:

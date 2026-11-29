@@ -1,0 +1,61 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<!--
+  NIPON CI/CD - Jenkins Pipeline job `nippon-postgres-deploy`.
+
+  A focused, infrastructure-only job: it deploys ONLY the Postgres k8s
+  resources (namespace + shared config/secret + the Postgres StatefulSet and
+  its two Services) from the NIPON repo to the k3s server. It does NOT build
+  images, run tests, or quality-gate; that is the full `nippon-cicd` job's
+  job. The pipeline script lives in NIPON at jenkins/Jenkinsfile.postgres, so
+  the job loads it via scriptPath and a merge to NIPON main updates the deploy
+  automatically.
+
+  Unlike `nippon-cicd`, this job has NO SCM poll trigger: it is an on-demand
+  infra deploy (run by hand or on a schedule), so it must not churn the Postgres
+  StatefulSet on every NIPON commit. It is safe to re-run: the deploy is
+  idempotent and the Secret is created only if absent.
+-->
+<flow-definition plugin="workflow-job">
+  <actions/>
+  <description>NIPON Postgres deploy: checkout NIPON -&gt; ship deploy/k8s to the k3s node -&gt; apply the Postgres namespace, config/secret, and StatefulSet (idempotent, create-if-absent Secret). On-demand infra job; no SCM poll.</description>
+  <keepDependencies>false</keepDependencies>
+  <properties>
+    <hudson.model.ParametersDefinitionProperty>
+      <parameterDefinitions>
+        <hudson.model.StringParameterDefinition>
+          <name>NIPON_REF</name>
+          <value>main</value>
+          <description>Git ref of NIPON to deploy the Postgres resources from</description>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.BooleanParameterDefinition>
+          <name>DRY_RUN</name>
+          <value>false</value>
+          <description>Render + verify the manifests but do NOT apply them</description>
+        </hudson.model.BooleanParameterDefinition>
+      </parameterDefinitions>
+    </hudson.model.ParametersDefinitionProperty>
+  </properties>
+  <definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps">
+    <scm class="hudson.plugins.git.GitSCM" plugin="git">
+      <configVersion>2</configVersion>
+      <userRemoteConfigs>
+        <hudson.plugins.git.UserRemoteConfig>
+          <url>https://github.com/kmoreti/nippon.git</url>
+          <credentialsId>nippon-gh-token</credentialsId>
+        </hudson.plugins.git.UserRemoteConfig>
+      </userRemoteConfigs>
+      <branches>
+        <hudson.plugins.git.BranchSpec>
+          <name>*/main</name>
+        </hudson.plugins.git.BranchSpec>
+      </branches>
+      <doGenerateSubmoduleConfigurations>true</doGenerateSubmoduleConfigurations>
+      <submoduleCfg class="empty-list"/>
+      <extensions/>
+    </scm>
+    <scriptPath>jenkins/Jenkinsfile.postgres</scriptPath>
+    <lightweight>true</lightweight>
+  </definition>
+  <quietPeriod>2</quietPeriod>
+  <disabled>false</disabled>
+</flow-definition>

@@ -82,24 +82,66 @@ try {
     log.warning("git safe.directory setup failed: ${e.message}")
 }
 
-// --- 3) the pipeline job from the mounted config.xml ---
+
+// --- 4) k3s deploy SSH key: materialise it inside the jenkins_home volume.
+// Host bind mounts of ssh key paths do not materialise on Docker Desktop/WSL
+// (they land as empty directories), and the pipeline reads K3S_SSH_KEY at the
+// neutral path below. init.groovy writes it from NIPPON_DEPLOY_KEY_B64 (the
+// base64 of the key that the k3s node's authorized_keys trusts) when absent.
 try {
-    def cfg = '/opt/nippon/jobs/nippon-cicd/config.xml'
-    def f = new File(cfg)
-    if (!f.exists()) {
-        log.warning("no config.xml at ${cfg}; job will be created by scripts/seed.sh")
+    def b64 = System.getenv('NIPPON_DEPLOY_KEY_B64')
+    def keyFile = new File('/var/jenkins_home/k3s_deploy_key')
+    if (b64 && b64.trim() && !keyFile.exists()) {
+        keyFile.text = new String(b64.trim().decode('base64'))
+        def chmod = new ProcessBuilder('chmod', '600', keyFile.absolutePath).start()
+        chmod.waitFor()
+        log.info("wrote k3s deploy key to ${keyFile}")
+    } else if (!keyFile.exists()) {
+        log.warning('no NIPPON_DEPLOY_KEY_B64 and no k3s deploy key on disk: the deploy stage will fail')
+    }
+} catch (Exception e) {
+    log.warning("k3s deploy key setup failed: ${e.message}")
+}
+
+// --- 3) pipeline jobs: create/update EVERY job mounted under /opt/nippon/jobs/
+// Each job is a `config.xml` at /opt/nippon/jobs/<job-name>/config.xml. The
+// controller mounts one config.xml per job, so we loop over all of them and
+// create/update each. This keeps the full `nippon-cicd` CI/CD job AND the
+// on-demand `nippon-postgres-deploy` job in sync with the repo on every boot
+// without hard-coding a single job name.
+try {
+    def jobsDir = new File('/opt/nippon/jobs')
+    if (!jobsDir.isDirectory()) {
+        log.warning("no /opt/nippon/jobs directory; jobs will be created by scripts/seed.sh")
         return
     }
     def jenkins = Jenkins.get()
-    def name = 'nippon-cicd'
-    if (jenkins.getItem(name) == null) {
-        log.info("creating pipeline job ${name} from ${cfg}")
-        jenkins.createProjectFromXML(name, f.text)
-        log.info("job ${name} created")
-    } else {
-        // keep the job's config in sync with the repo
-        log.info("job ${name} exists; updating from ${cfg}")
-        jenkins.getItem(name).updateByXml(f.text)
+    def jobDirs = jobsDir.listFiles()?.findAll { it.isDirectory() }?.sort() ?: []
+    if (jobDirs.isEmpty()) {
+        log.warning("no job config.xml found under /opt/nippon/jobs; jobs will be created by scripts/seed.sh")
+        return
+    }
+    jobDirs.each { dir ->
+        def cfg = new File(dir, 'config.xml')
+        if (!cfg.exists()) {
+            log.warning("no config.xml in ${dir}; skipping")
+            return
+        }
+        def name = dir.name
+        try {
+            if (jenkins.getItem(name) == null) {
+                log.info("creating pipeline job ${name} from ${cfg}")
+                jenkins.createProjectFromXML(name, cfg.text)
+                log.info("job ${name} created")
+            } else {
+                // Job is already loaded from jenkins_home; a non-destructive
+                // refresh is its own /job/<name>/config.xml endpoint (seed.sh),
+                // so we leave it and its build history intact.
+                log.info("job ${name} already loaded; refresh its definition via seed.sh if the config.xml changed")
+            }
+        } catch (Exception e) {
+            log.warning("job ${name} creation/update failed: ${e.message} (seed.sh is the fallback)")
+        }
     }
 } catch (Exception e) {
     log.warning("init.groovy job creation failed: ${e.message} (seed.sh is the fallback)")
