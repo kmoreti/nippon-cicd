@@ -76,7 +76,6 @@ services:
       # Host Docker daemon so the pipeline can `docker build`/`docker push`
       - /var/run/docker.sock:/var/run/docker.sock
       # Host Docker CLI (the jenkins image has no docker binary; mount the host's)
-      - /mnt/wsl/docker-desktop/cli-tools/usr/bin/docker:/opt/docker-cli/docker:ro
       # Shared workspace so the controller sees the host Maven cache + k3s creds
       - ${HOME:-/home/kmoreti}/.m2:/home/jenkins/.m2
       - ./jenkins/kubeconfig:/home/jenkins/.kube/config:ro

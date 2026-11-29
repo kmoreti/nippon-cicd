@@ -8,7 +8,7 @@ ARG MAVEN_VERSION=3.9.11
 # Install Docker CLI and tools needed to download Maven.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       docker.io \
+       docker-cli \
        curl \
        tar \
     && rm -rf /var/lib/apt/lists/*
