@@ -117,7 +117,9 @@ try {
                 '140.82.114.3 api.github.com',
                 '140.82.114.3 codeload.github.com']
     def hosts = new File('/etc/hosts')
-    def existing = hosts.text.readLines().collect { it.trim() }
+    // Normalize whitespace: compose extra_hosts writes tab-separated entries,
+    // so a plain trim() comparison would miss them and double-pin on first boot.
+    def existing = hosts.text.readLines().collect { it.replaceAll(/\s+/, ' ').trim() }
     def missing = pins.findAll { p -> existing.every { it != p && !it.startsWith(p) } }
     if (missing) {
         hosts.append(missing.join('\n') + '\n')
