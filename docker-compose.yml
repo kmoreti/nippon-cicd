@@ -35,6 +35,15 @@ services:
     ports:
       - "8080:8080"                       # Jenkins web UI + /github-webhook/
       - "50000:50000"                     # Jenkins agent (JNLP) tunnel
+    # Pin GitHub to a reachable edge IP: on this network the host/container
+    # DNS resolves github.com to an unreachable address (observed 4.208.26.x,
+    # TCP to :443 times out) so `git clone` dies with "Failed to connect to
+    # github.com port 443". init.groovy re-applies the same pin on every
+    # Jenkins boot, so it self-heals even on recreation outside compose.
+    extra_hosts:
+      - "github.com:140.82.114.3"
+      - "api.github.com:140.82.114.3"
+      - "codeload.github.com:140.82.114.3"
     environment:
       JENKINS_HOME: /var/jenkins_home
       JENKINS_ADMIN_PASSWORD: "admin"          # admin/admin until first login (change it!)

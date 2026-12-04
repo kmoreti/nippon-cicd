@@ -103,6 +103,30 @@ try {
     log.warning("k3s deploy key setup failed: ${e.message}")
 }
 
+// --- 5) Pin GitHub domains in /etc/hosts (self-heal on every boot) ---
+// On this network the DNS resolves github.com to an unreachable address
+// (observed 4.208.26.x: TCP connect to :443 times out after ~21s), so the
+// pipeline checkout dies with "Failed to connect to github.com port 443".
+// The edge IP below is reachable from the container (verified via
+// curl --resolve). Compose extra_hosts pins the same values at container
+// creation; this guard re-applies them on EVERY Jenkins boot so the pin
+// survives container recreation even when the container is created outside
+// compose (idempotent: only appends what is missing).
+try {
+    def pins = ['140.82.114.3 github.com',
+                '140.82.114.3 api.github.com',
+                '140.82.114.3 codeload.github.com']
+    def hosts = new File('/etc/hosts')
+    def existing = hosts.text.readLines().collect { it.trim() }
+    def missing = pins.findAll { p -> existing.every { it != p && !it.startsWith(p) } }
+    if (missing) {
+        hosts.append(missing.join('\n') + '\n')
+        log.info("pinned GitHub hosts in /etc/hosts: ${missing}")
+    }
+} catch (Exception e) {
+    log.warning("/etc/hosts GitHub pin failed: ${e.message}")
+}
+
 // --- 3) pipeline jobs: create/update EVERY job mounted under /opt/nippon/jobs/
 // Each job is a `config.xml` at /opt/nippon/jobs/<job-name>/config.xml. The
 // controller mounts one config.xml per job, so we loop over all of them and
